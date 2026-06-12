@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Arrow Runner</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #87CEEB;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    touch-action: none;
+  }
+  #gameWrapper {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    aspect-ratio: 9/16;
+    max-height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.45);
+  }
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: rgba(20, 40, 10, 0.72);
+    backdrop-filter: blur(8px);
+    color: #f0ead8;
+    transition: opacity 0.3s ease;
+  }
+  .screen.hidden { display: none; }
+  .game-title {
+    font-size: clamp(2.2rem, 9vw, 3.6rem);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #f5e8c0;
+    text-shadow: 0 3px 12px rgba(0,0,0,0.5);
+    margin-bottom: 0.15em;
+  }
+  .game-subtitle {
+    font-size: clamp(0.7rem, 2.2vw, 0.9rem);
+    color: #a8c888;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-bottom: 2.6em;
+  }
+  .btn {
+    padding: 0.75em 2.8em;
+    font-size: clamp(0.9rem, 3vw, 1.1rem);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #5a8a30;
+    color: #f5f0e0;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+    transition: background 0.2s, transform 0.1s;
+  }
+  .btn:hover  { background: #6aaa38; }
+  .btn:active { transform: scale(0.96); }
+  .score-display {
+    font-size: clamp(2.2rem, 10vw, 4rem);
+    font-weight: 800;
+    color: #f5e8c0;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    margin: 0.05em 0;
+  }
+  .score-label {
+    font-size: clamp(0.6rem, 2vw, 0.78rem);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #a8c888;
+  }
+  .best-score-row {
+    margin: 0.7em 0 2.2em;
+    font-size: clamp(0.75rem, 2.5vw, 0.9rem);
+    color: #d4b870;
+    letter-spacing: 0.1em;
+  }
+  .best-score-row span { color: #f5e070; font-weight: 700; }
+  .hint {
+    margin-top: 1.5em;
+    font-size: clamp(0.6rem, 1.8vw, 0.72rem);
+    color: #7a9a60;
+    letter-spacing: 0.1em;
+  }
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: clamp(10px, 3vw, 18px) clamp(12px, 4vw, 22px);
+    pointer-events: none;
+  }
+  .hud-block { display: flex; flex-direction: column; }
+  .hud-label {
+    font-size: clamp(0.52rem, 1.7vw, 0.68rem);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.7);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    margin-bottom: 0.08em;
+  }
+  .hud-value {
+    font-size: clamp(1rem, 4vw, 1.5rem);
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+  #hud.hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-block">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="hudScore">0</div>
+    </div>
+    <div class="hud-block" style="align-items:flex-end">
+      <div class="hud-label">Best</div>
+      <div class="hud-value" id="hudBest">0</div>
+    </div>
+  </div>
+
+  <div id="titleScreen" class="screen">
+    <div class="game-title">ARROW</div>
+    <div class="game-subtitle">Endless Runner</div>
+    <button class="btn" id="playBtn">Oyna</button>
+    <div class="hint">↑↓ / W S / Dokun</div>
+  </div>
+
+  <div id="gameOverScreen" class="screen hidden">
+    <div class="score-label">Skor</div>
+    <div class="score-display" id="goScore">0</div>
+    <div class="best-score-row">En İyi &nbsp;<span id="goBest">0</span></div>
+    <button class="btn" id="restartBtn">Tekrar</button>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   ARROW RUNNER — Outdoor Realistic Edition
+   Gerçekçi taş duvarlar, gökyüzü, dağlar, ağaçlar, bulutlar
+   ================================================================ */
+
+const canvas  = document.getElementById('c');
+const ctx     = canvas.getContext('2d');
+const wrapper = document.getElementById('gameWrapper');
+
+const titleScreen    = document.getElementById('titleScreen');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const hud            = document.getElementById('hud');
+const hudScore       = document.getElementById('hudScore');
+const hudBest        = document.getElementById('hudBest');
+const goScore        = document.getElementById('goScore');
+const goBest         = document.getElementById('goBest');
+const playBtn        = document.getElementById('playBtn');
+const restartBtn     = document.getElementById('restartBtn');
+
+// ── State ──────────────────────────────────────────────────────
+let W, H, state = 'title', raf;
+
+// ── Arrow ──────────────────────────────────────────────────────
+const ARROW = { x:0, y:0, w:56, h:14, vy:0 };
+
+// ── Game metrics ───────────────────────────────────────────────
+let walls=[], wallTimer=0, particles=[];
+let score=0, elapsed=0, gameSpeed=1;
+let bestScore = parseInt(localStorage.getItem('arrowRunnerBest')||'0');
+const BASE_SPEED = 240;
+
+// ── Input ──────────────────────────────────────────────────────
+const input = { up:false, down:false };
+
+// ── Parallax layers ────────────────────────────────────────────
+// Each layer: { x, speed_factor }
+let clouds = [];
+let trees  = [];
+let mountains = [];
+
+// ── Offscreen wall texture canvas ─────────────────────────────
+let stoneCanvas = null;
+let stoneCtx    = null;
+const STONE_SIZE = 200; // tile size
+
+function buildStoneTexture() {
+  stoneCanvas = document.createElement('canvas');
+  stoneCanvas.width  = STONE_SIZE;
+  stoneCanvas.height = STONE_SIZE;
+  stoneCtx = stoneCanvas.getContext('2d');
+  drawStoneTile(stoneCtx, STONE_SIZE);
+}
+
+function drawStoneTile(c, S) {
+  // Base concrete/stone color
+  const base = c.createLinearGradient(0,0,S,S);
+  base.addColorStop(0,   '#8a8070');
+  base.addColorStop(0.4, '#7a7060');
+  base.addColorStop(1,   '#6e6458');
+  c.fillStyle = base;
+  c.fillRect(0,0,S,S);
+
+  // Random stone blocks (brickwork pattern)
+  const rows = 7, cols = 4;
+  const bw = S/cols, bh = S/rows;
+  for(let r=0; r<rows; r++){
+    const offset = (r%2===0) ? 0 : bw*0.5;
+    for(let cc=0; cc<cols+1; cc++){
+      const bx = cc*bw - offset;
+      const by = r*bh;
+      const rx = bx + 2, ry = by + 2;
+      const rw = bw - 4, rh = bh - 4;
+      if(rw<=0||rh<=0) continue;
+
+      // Stone color variation
+      const lightness = 0.85 + Math.random()*0.25;
+      const hue = 30 + Math.random()*20;
+      c.fillStyle = `hsl(${hue},12%,${Math.floor(45*lightness)}%)`;
+      c.fillRect(rx, ry, rw, rh);
+
+      // Highlight top/left edge
+      c.fillStyle = `rgba(255,255,255,${0.08+Math.random()*0.07})`;
+      c.fillRect(rx, ry, rw, 2);
+      c.fillRect(rx, ry, 2, rh);
+
+      // Shadow bottom/right edge
+      c.fillStyle = `rgba(0,0,0,${0.15+Math.random()*0.1})`;
+      c.fillRect(rx, ry+rh-2, rw, 2);
+      c.fillRect(rx+rw-2, ry, 2, rh);
+
+      // Grout lines (dark gaps are already the bg)
+    }
+  }
+
+  // Noise / grit overlay
+  for(let i=0;i<600;i++){
+    const nx = Math.random()*S;
+    const ny = Math.random()*S;
+    const a  = Math.random()*0.06;
+    const col= Math.random()<0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
+    c.fillStyle = col;
+    c.fillRect(nx,ny,1+Math.random()*2,1+Math.random()*2);
+  }
+
+  // Moss patches (green tint, on edges)
+  for(let i=0;i<12;i++){
+    const mx = Math.random()*S;
+    const my = Math.random()*S;
+    const mr = 4+Math.random()*12;
+    const mg = c.createRadialGradient(mx,my,0,mx,my,mr);
+    mg.addColorStop(0,'rgba(80,110,40,0.28)');
+    mg.addColorStop(1,'rgba(80,110,40,0)');
+    c.fillStyle = mg;
+    c.beginPath(); c.arc(mx,my,mr,0,Math.PI*2); c.fill();
+  }
+
+  // Cracks
+  for(let i=0;i<5;i++){
+    const cx = Math.random()*S;
+    const cy = Math.random()*S;
+    c.strokeStyle = `rgba(30,20,10,${0.2+Math.random()*0.15})`;
+    c.lineWidth = 0.8;
+    c.beginPath();
+    c.moveTo(cx,cy);
+    let px=cx,py=cy;
+    for(let s=0;s<6;s++){
+      px += (Math.random()-0.5)*16;
+      py += (Math.random()-0.5)*16;
+      c.lineTo(px,py);
+    }
+    c.stroke();
+  }
+}
+
+// ── Resize ─────────────────────────────────────────────────────
+function resize() {
+  const r = wrapper.getBoundingClientRect();
+  W = canvas.width  = r.width;
+  H = canvas.height = r.height;
+  ARROW.w = W * 0.13;
+  ARROW.h = ARROW.w * 0.25;
+  buildStoneTexture();
+  initParallax();
+  if(state==='title') drawTitle();
+}
+window.addEventListener('resize', resize);
+
+// ── Parallax init ──────────────────────────────────────────────
+function initParallax(){
+  // Mountains — static-ish, slow
+  mountains = [];
+  let mx = 0;
+  while(mx < W*2){
+    const mh = H*0.18 + Math.random()*H*0.14;
+    const mw = W*0.18 + Math.random()*W*0.22;
+    mountains.push({ x:mx, w:mw, h:mh, snow: Math.random()>0.5 });
+    mx += mw*0.65;
+  }
+
+  // Trees — mid layer
+  trees = [];
+  let tx = 0;
+  while(tx < W*3){
+    trees.push({
+      x: tx,
+      h: H*0.1 + Math.random()*H*0.08,
+      type: Math.random()<0.6 ? 'pine' : 'round',
+      variant: Math.floor(Math.random()*3),
+    });
+    tx += W*0.05 + Math.random()*W*0.07;
+  }
+
+  // Clouds
+  clouds = [];
+  for(let i=0;i<7;i++){
+    clouds.push({
+      x: Math.random()*W*1.5,
+      y: H*0.04 + Math.random()*H*0.16,
+      w: W*0.18+Math.random()*W*0.22,
+      h: H*0.04+Math.random()*H*0.04,
+      speed: 18+Math.random()*22,
+    });
+  }
+}
+
+// ── Audio ──────────────────────────────────────────────────────
+let audioCtx=null;
+function getAC(){ if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function beep(f,t,d,v){ try{ const ac=getAC(),o=ac.createOscillator(),g=ac.createGain(); o.connect(g);g.connect(ac.destination); o.type=t; o.frequency.setValueAtTime(f,ac.currentTime); o.frequency.exponentialRampToValueAtTime(f*0.5,ac.currentTime+d); g.gain.setValueAtTime(v,ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d); o.start();o.stop(ac.currentTime+d); }catch(e){} }
+function sfxPass()  { beep(520,'sine',0.07,0.1); }
+function sfxDie()   { beep(160,'sawtooth',0.45,0.16); }
+function sfxStart() { beep(700,'sine',0.1,0.09); }
+
+// ── Draw Arrow ─────────────────────────────────────────────────
+function drawArrow(x,y,w,h,angle){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+
+  const hw=w/2, hh=h/2;
+
+  // Drop shadow
+  ctx.shadowColor='rgba(0,0,0,0.35)';
+  ctx.shadowBlur=10;
+  ctx.shadowOffsetY=3;
+
+  // Shaft
+  const sg=ctx.createLinearGradient(0,-hh*0.4,0,hh*0.4);
+  sg.addColorStop(0,'#b07830');
+  sg.addColorStop(0.5,'#8b5e20');
+  sg.addColorStop(1,'#6b4415');
+  ctx.fillStyle=sg;
+  ctx.beginPath();
+  ctx.roundRect(-hw+w*0.16,-hh*0.38,w*0.63,hh*0.76,2);
+  ctx.fill();
+
+  // Shaft grain lines
+  ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+  ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=0.8;
+  for(let i=0;i<3;i++){
+    const ly=-hh*0.2+i*hh*0.2;
+    ctx.beginPath();
+    ctx.moveTo(-hw+w*0.16,ly); ctx.lineTo(-hw+w*0.79,ly);
+    ctx.stroke();
+  }
+
+  // Arrowhead — RED (kırmızı ok ucu)
+  ctx.shadowColor='rgba(0,0,0,0.3)'; ctx.shadowBlur=6;
+  const tg=ctx.createLinearGradient(hw-h*1.1,0,hw,0);
+  tg.addColorStop(0,'#aa1818');
+  tg.addColorStop(0.45,'#e02020');
+  tg.addColorStop(1,'#ff4040');
+  ctx.fillStyle=tg;
+  ctx.beginPath();
+  ctx.moveTo(hw, 0);
+  ctx.lineTo(hw-h*1.05,-hh);
+  ctx.lineTo(hw-h*0.55, 0);
+  ctx.lineTo(hw-h*1.05, hh);
+  ctx.closePath();
+  ctx.fill();
+  // Edge glint
+  ctx.strokeStyle='rgba(255,160,160,0.55)'; ctx.lineWidth=0.8;
+  ctx.stroke();
+
+  // Fletching — WHITE (beyaz kanatçıklar)
+  ctx.shadowBlur=0;
+  const fx=-hw;
+  const fg1=ctx.createLinearGradient(fx,0,fx+h*0.7,0);
+  fg1.addColorStop(0,'#ffffff'); fg1.addColorStop(1,'#d0d8e8');
+  ctx.fillStyle=fg1;
+  // top fletch
+  ctx.beginPath();
+  ctx.moveTo(fx,0);
+  ctx.lineTo(fx+h*0.65,-hh*0.9);
+  ctx.lineTo(fx+h*0.78,-hh*0.15);
+  ctx.lineTo(fx+h*0.72,0);
+  ctx.closePath(); ctx.fill();
+  // bottom fletch
+  ctx.beginPath();
+  ctx.moveTo(fx,0);
+  ctx.lineTo(fx+h*0.65,hh*0.9);
+  ctx.lineTo(fx+h*0.78,hh*0.15);
+  ctx.lineTo(fx+h*0.72,0);
+  ctx.closePath(); ctx.fill();
+  // Fletch detail stripes
+  ctx.strokeStyle='rgba(180,200,220,0.5)'; ctx.lineWidth=0.7;
+  ctx.beginPath(); ctx.moveTo(fx+h*0.15,-hh*0.25); ctx.lineTo(fx+h*0.6,-hh*0.75); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(fx+h*0.15,hh*0.25); ctx.lineTo(fx+h*0.6,hh*0.75); ctx.stroke();
+
+  ctx.restore();
+}
+
+// ── Background: sky + landscape ────────────────────────────────
+let bgScrollX = 0; // how far we've scrolled (for parallax)
+
+function drawBackground(dt){
+  bgScrollX += BASE_SPEED * gameSpeed * dt;
+
+  // === Sky gradient ===
+  const sky = ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,   '#5bafd6');
+  sky.addColorStop(0.45,'#8dcfed');
+  sky.addColorStop(0.7, '#b8e4f5');
+  sky.addColorStop(1,   '#d6f0fa');
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,W,H);
+
+  // === Sun — realistic with rays, limb darkening, atmospheric glow ===
+  const sunX = W*0.82, sunY = H*0.085;
+  const sunR = W*0.058;
+
+  // Outer atmospheric haze (very wide, pale)
+  const haze=ctx.createRadialGradient(sunX,sunY,sunR*0.8,sunX,sunY,sunR*5.5);
+  haze.addColorStop(0,'rgba(255,240,160,0.22)');
+  haze.addColorStop(0.3,'rgba(255,230,120,0.10)');
+  haze.addColorStop(0.6,'rgba(255,220,100,0.04)');
+  haze.addColorStop(1,'rgba(255,200,80,0)');
+  ctx.fillStyle=haze; ctx.beginPath(); ctx.arc(sunX,sunY,sunR*5.5,0,Math.PI*2); ctx.fill();
+
+  // Sun rays (before disk so disk covers center)
+  ctx.save();
+  ctx.translate(sunX,sunY);
+  const rayCount=16;
+  for(let i=0;i<rayCount;i++){
+    const angle=(i/rayCount)*Math.PI*2;
+    const len=sunR*(1.6+0.5*Math.sin(i*2.3));
+    const rg=ctx.createLinearGradient(
+      Math.cos(angle)*sunR*1.05, Math.sin(angle)*sunR*1.05,
+      Math.cos(angle)*(sunR+len), Math.sin(angle)*(sunR+len)
+    );
+    rg.addColorStop(0,'rgba(255,235,130,0.38)');
+    rg.addColorStop(0.4,'rgba(255,220,100,0.14)');
+    rg.addColorStop(1,'rgba(255,200,60,0)');
+    ctx.strokeStyle=rg;
+    ctx.lineWidth=sunR*(0.12+0.05*Math.sin(i*1.7));
+    ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle)*sunR*1.05,Math.sin(angle)*sunR*1.05);
+    ctx.lineTo(Math.cos(angle)*(sunR+len),Math.sin(angle)*(sunR+len));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Corona ring
+  const corona=ctx.createRadialGradient(sunX,sunY,sunR*0.95,sunX,sunY,sunR*1.55);
+  corona.addColorStop(0,'rgba(255,240,150,0.55)');
+  corona.addColorStop(0.5,'rgba(255,220,100,0.18)');
+  corona.addColorStop(1,'rgba(255,200,60,0)');
+  ctx.fillStyle=corona; ctx.beginPath(); ctx.arc(sunX,sunY,sunR*1.55,0,Math.PI*2); ctx.fill();
+
+  // Solar disk — limb darkening (brighter center, darker edge)
+  const disk=ctx.createRadialGradient(sunX-sunR*0.18,sunY-sunR*0.18,0,sunX,sunY,sunR);
+  disk.addColorStop(0,'#fffff5');
+  disk.addColorStop(0.3,'#fff8d0');
+  disk.addColorStop(0.65,'#ffe080');
+  disk.addColorStop(0.88,'#ffb830');
+  disk.addColorStop(1,'#e88010');
+  ctx.fillStyle=disk; ctx.beginPath(); ctx.arc(sunX,sunY,sunR,0,Math.PI*2); ctx.fill();
+
+  // Subtle chromosphere rim
+  ctx.strokeStyle='rgba(255,140,20,0.45)';
+  ctx.lineWidth=sunR*0.06;
+  ctx.beginPath(); ctx.arc(sunX,sunY,sunR*0.97,0,Math.PI*2); ctx.stroke();
+
+  // === Clouds (parallax x0.06) ===
+  clouds.forEach(cl=>{
+    cl.x -= cl.speed * dt;
+    if(cl.x + cl.w < 0) cl.x = W + cl.w*0.5;
+    drawCloud(cl.x, cl.y, cl.w, cl.h);
+  });
+
+  // === Distant mountains (parallax x0.08) ===
+  const mScroll = (bgScrollX * 0.08) % (W*0.65);
+  ctx.save();
+  ctx.translate(-mScroll,0);
+  // Draw mountains twice to tile seamlessly
+  for(let pass=0;pass<3;pass++){
+    const offX = pass * W * 0.7;
+    mountains.forEach(m=>{
+      drawMountain(m.x+offX, H*0.52, m.w, m.h, m.snow);
+    });
+  }
+  ctx.restore();
+
+  // === Ground / grass strip ===
+  const groundY = H * 0.72;
+  // Far ground (lighter)
+  const fg2 = ctx.createLinearGradient(0,groundY*0.88,0,groundY);
+  fg2.addColorStop(0,'#a8c870');
+  fg2.addColorStop(1,'#88aa50');
+  ctx.fillStyle=fg2;
+  ctx.fillRect(0, groundY*0.88, W, groundY*0.12);
+
+  // Ground base
+  const groundG = ctx.createLinearGradient(0,groundY,0,H);
+  groundG.addColorStop(0,'#6a9a38');
+  groundG.addColorStop(0.04,'#5a8a28');
+  groundG.addColorStop(0.15,'#4a7018');
+  groundG.addColorStop(0.35,'#7a5a28');
+  groundG.addColorStop(1,'#5a4018');
+  ctx.fillStyle=groundG;
+  ctx.fillRect(0,groundY,W,H-groundY);
+
+  // Grass tufts on top
+  ctx.strokeStyle='#4a8020'; ctx.lineWidth=1.5;
+  const tScroll = bgScrollX * 0.35;
+  for(let gx=0;gx<W+30;gx+=18){
+    const tx = ((gx - tScroll % 18 + W*2) % (W+30));
+    const ty = groundY - 1;
+    ctx.beginPath();
+    ctx.moveTo(tx,ty); ctx.lineTo(tx-3,ty-7); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tx+4,ty); ctx.lineTo(tx+5,ty-9); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tx+9,ty); ctx.lineTo(tx+7,ty-6); ctx.stroke();
+  }
+
+  // === Trees (parallax x0.30) ===
+  const treeScroll = bgScrollX * 0.30;
+  ctx.save();
+  const tileW = W * 0.35;
+  const treeOff = treeScroll % tileW;
+  ctx.translate(-treeOff, 0);
+  for(let pass=0;pass<5;pass++){
+    trees.forEach(t=>{
+      drawTree(t.x + pass*tileW, groundY, t.h, t.type, t.variant);
+    });
+  }
+  ctx.restore();
+
+  // Ground dirt / path strip (where the arrow flies)
+  // This is the "game corridor" between the walls — we just draw open air
+}
+
+function drawCloud(x,y,w,h){
+  ctx.save();
+  ctx.globalAlpha=0.82;
+  const cg=ctx.createRadialGradient(x+w*0.4,y+h*0.3,0,x+w*0.5,y+h*0.5,w*0.55);
+  cg.addColorStop(0,'rgba(255,255,255,0.98)');
+  cg.addColorStop(0.6,'rgba(240,248,255,0.92)');
+  cg.addColorStop(1,'rgba(200,230,255,0)');
+  ctx.fillStyle=cg;
+  // Draw as overlapping circles
+  const puffs=[
+    [x+w*0.2, y+h*0.6, h*0.55],
+    [x+w*0.4, y+h*0.3, h*0.72],
+    [x+w*0.6, y+h*0.25,h*0.78],
+    [x+w*0.78,y+h*0.4, h*0.58],
+    [x+w*0.9, y+h*0.6, h*0.44],
+  ];
+  ctx.beginPath();
+  puffs.forEach(([px,py,pr])=>{ ctx.moveTo(px+pr,py); ctx.arc(px,py,pr,0,Math.PI*2); });
+  ctx.fillStyle='rgba(255,255,255,0.93)';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMountain(x,baseY,w,h,snow){
+  // Main mountain shape
+  const mx=x+w*0.5, topY=baseY-h;
+  const mg=ctx.createLinearGradient(mx,topY,mx,baseY);
+  mg.addColorStop(0,snow?'#e8e0d8':'#7a8070');
+  mg.addColorStop(0.35,'#6a7060');
+  mg.addColorStop(0.7,'#5a6050');
+  mg.addColorStop(1,'#4a5040');
+  ctx.fillStyle=mg;
+  ctx.beginPath();
+  ctx.moveTo(x, baseY);
+  ctx.lineTo(mx-w*0.05, topY+h*0.15);
+  ctx.lineTo(mx, topY);
+  ctx.lineTo(mx+w*0.05, topY+h*0.12);
+  ctx.lineTo(x+w, baseY);
+  ctx.closePath(); ctx.fill();
+
+  // Shadow flank
+  ctx.fillStyle='rgba(0,0,0,0.1)';
+  ctx.beginPath();
+  ctx.moveTo(mx,topY);
+  ctx.lineTo(x+w,baseY);
+  ctx.lineTo(mx+w*0.1,baseY);
+  ctx.closePath(); ctx.fill();
+
+  if(snow){
+    const sg=ctx.createLinearGradient(mx,topY,mx,topY+h*0.22);
+    sg.addColorStop(0,'rgba(255,255,255,0.95)');
+    sg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=sg;
+    ctx.beginPath();
+    ctx.moveTo(mx,topY);
+    ctx.lineTo(mx-w*0.14,topY+h*0.22);
+    ctx.lineTo(mx+w*0.13,topY+h*0.19);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawTree(x,groundY,h,type,variant){
+  if(x < -h*1.5 || x > W + h*1.5) return;
+  const trunkH = h*0.30, trunkW = h*0.072;
+
+  // Trunk — tapered, bark texture
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - trunkW*0.6, groundY);
+  ctx.lineTo(x - trunkW*0.35, groundY - trunkH);
+  ctx.lineTo(x + trunkW*0.35, groundY - trunkH);
+  ctx.lineTo(x + trunkW*0.6, groundY);
+  ctx.closePath();
+  const tg=ctx.createLinearGradient(x-trunkW,groundY-trunkH,x+trunkW,groundY);
+  tg.addColorStop(0,'#7a5228');
+  tg.addColorStop(0.35,'#5a3a18');
+  tg.addColorStop(0.65,'#6a4820');
+  tg.addColorStop(1,'#3a2410');
+  ctx.fillStyle=tg;
+  ctx.fill();
+  // Bark highlight
+  ctx.fillStyle='rgba(180,130,70,0.18)';
+  ctx.fillRect(x-trunkW*0.08, groundY-trunkH, trunkW*0.18, trunkH*0.8);
+  // Bark shadow
+  ctx.fillStyle='rgba(0,0,0,0.18)';
+  ctx.fillRect(x+trunkW*0.12, groundY-trunkH, trunkW*0.22, trunkH);
+  ctx.restore();
+
+  if(type==='pine'){
+    // Realistic layered pine — 4 tiers, each with shading and depth
+    const tiers = 4;
+    const canopyH = h - trunkH;
+    for(let i=0;i<tiers;i++){
+      const t = i / (tiers-1);
+      // Lower tiers wider, upper narrower
+      const tierW = (h*0.62)*(1-t*0.55)*(1+variant*0.04);
+      const tierY = groundY - trunkH - canopyH*(i*0.21+0.06);
+      const tierH = canopyH * (0.36 + t*0.06);
+
+      // Back shadow layer (darker, offset slightly)
+      ctx.fillStyle=`rgba(10,40,5,0.35)`;
+      ctx.beginPath();
+      ctx.moveTo(x, tierY - tierH*0.7);
+      ctx.lineTo(x - tierW*0.52, tierY + tierH*0.3);
+      ctx.lineTo(x + tierW*0.52, tierY + tierH*0.3);
+      ctx.closePath(); ctx.fill();
+
+      // Main body gradient
+      const pg=ctx.createLinearGradient(x-tierW*0.5,tierY-tierH*0.7,x+tierW*0.5,tierY+tierH*0.3);
+      pg.addColorStop(0,i<2?'#3a8028':'#2e6820');
+      pg.addColorStop(0.4,i<2?'#2a6818':'#1e5010');
+      pg.addColorStop(1,i<2?'#1a4c0c':'#143808');
+      ctx.fillStyle=pg;
+      ctx.beginPath();
+      ctx.moveTo(x, tierY - tierH*0.7);
+      ctx.lineTo(x - tierW*0.5, tierY + tierH*0.3);
+      ctx.lineTo(x + tierW*0.5, tierY + tierH*0.3);
+      ctx.closePath(); ctx.fill();
+
+      // Sunlit left face
+      const lightG=ctx.createLinearGradient(x-tierW*0.5,tierY,x,tierY);
+      lightG.addColorStop(0,'rgba(120,200,60,0.28)');
+      lightG.addColorStop(1,'rgba(120,200,60,0)');
+      ctx.fillStyle=lightG;
+      ctx.beginPath();
+      ctx.moveTo(x, tierY - tierH*0.7);
+      ctx.lineTo(x - tierW*0.5, tierY + tierH*0.3);
+      ctx.lineTo(x - tierW*0.1, tierY + tierH*0.3);
+      ctx.closePath(); ctx.fill();
+
+      // Right shadow
+      const darkG=ctx.createLinearGradient(x,tierY,x+tierW*0.5,tierY);
+      darkG.addColorStop(0,'rgba(0,0,0,0)');
+      darkG.addColorStop(1,'rgba(0,0,0,0.22)');
+      ctx.fillStyle=darkG;
+      ctx.beginPath();
+      ctx.moveTo(x, tierY - tierH*0.7);
+      ctx.lineTo(x + tierW*0.5, tierY + tierH*0.3);
+      ctx.lineTo(x + tierW*0.1, tierY + tierH*0.3);
+      ctx.closePath(); ctx.fill();
+
+      // Snow tips (variant 2)
+      if(variant===2){
+        ctx.fillStyle='rgba(240,248,255,0.75)';
+        ctx.beginPath();
+        ctx.moveTo(x, tierY-tierH*0.7);
+        ctx.lineTo(x-tierW*0.14, tierY-tierH*0.25);
+        ctx.lineTo(x+tierW*0.14, tierY-tierH*0.25);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    // Top spike
+    ctx.fillStyle='#2a6818';
+    ctx.beginPath();
+    ctx.moveTo(x, groundY-trunkH-canopyH*1.02);
+    ctx.lineTo(x-h*0.05, groundY-trunkH-canopyH*0.82);
+    ctx.lineTo(x+h*0.05, groundY-trunkH-canopyH*0.82);
+    ctx.closePath(); ctx.fill();
+
+  } else {
+    // Realistic deciduous tree — main mass + sub-clusters + highlights
+    const cr = h*0.38*(1+variant*0.05);
+    const cy = groundY - trunkH - cr*0.68;
+
+    // Ground shadow (ellipse)
+    ctx.save();
+    ctx.globalAlpha=0.12;
+    ctx.fillStyle='#2a3010';
+    ctx.beginPath();
+    ctx.ellipse(x+cr*0.2, groundY-2, cr*0.9, cr*0.18, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    // Base dark mass
+    const baseG=ctx.createRadialGradient(x,cy,0,x,cy,cr*1.05);
+    baseG.addColorStop(0,'#2e7018');
+    baseG.addColorStop(0.55,'#1e5410');
+    baseG.addColorStop(0.85,'#143c08');
+    baseG.addColorStop(1,'#0e2c04');
+    ctx.fillStyle=baseG;
+    ctx.beginPath(); ctx.arc(x,cy,cr,0,Math.PI*2); ctx.fill();
+
+    // Sub-clusters for volume (like real leafy tree lumps)
+    const lumps=[
+      {dx:-cr*0.38, dy:-cr*0.28, r:cr*0.58},
+      {dx: cr*0.35, dy:-cr*0.32, r:cr*0.56},
+      {dx:-cr*0.18, dy:-cr*0.5,  r:cr*0.50},
+      {dx: cr*0.12, dy: cr*0.22, r:cr*0.45},
+      {dx:-cr*0.42, dy: cr*0.18, r:cr*0.42},
+    ];
+    lumps.forEach(({dx,dy,r})=>{
+      const lg=ctx.createRadialGradient(x+dx-r*0.2,cy+dy-r*0.2,0,x+dx,cy+dy,r);
+      lg.addColorStop(0,'#3a8a20');
+      lg.addColorStop(0.5,'#2a6a14');
+      lg.addColorStop(1,'#1a4a08');
+      ctx.fillStyle=lg;
+      ctx.beginPath(); ctx.arc(x+dx,cy+dy,r,0,Math.PI*2); ctx.fill();
+    });
+
+    // Sunlit highlight (top-left)
+    const hlG=ctx.createRadialGradient(x-cr*0.3,cy-cr*0.35,0,x-cr*0.2,cy-cr*0.2,cr*0.72);
+    hlG.addColorStop(0,'rgba(140,230,70,0.35)');
+    hlG.addColorStop(0.5,'rgba(100,190,50,0.12)');
+    hlG.addColorStop(1,'rgba(80,160,30,0)');
+    ctx.fillStyle=hlG;
+    ctx.beginPath(); ctx.arc(x,cy,cr,0,Math.PI*2); ctx.fill();
+
+    // Bright sun-catch spots
+    for(let s=0;s<4;s++){
+      const bx=x-cr*(0.1+s*0.15);
+      const by=cy-cr*(0.2+s*0.08);
+      const br=cr*(0.07+s*0.02);
+      ctx.fillStyle=`rgba(180,240,90,${0.18-s*0.03})`;
+      ctx.beginPath(); ctx.arc(bx,by,br,0,Math.PI*2); ctx.fill();
+    }
+
+    // A few individual leaf-dot details on edges
+    ctx.fillStyle='rgba(80,160,30,0.55)';
+    for(let d=0;d<12;d++){
+      const ang=d/12*Math.PI*2;
+      const dist=cr*(0.82+Math.sin(d*1.7)*0.12);
+      ctx.beginPath();
+      ctx.arc(x+Math.cos(ang)*dist,cy+Math.sin(ang)*dist,cr*0.07,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+}
+
+// ── Wall drawing (realistic stone) ────────────────────────────
+function drawWalls(){
+  walls.forEach(wall=>{
+    const topH = wall.gapY;
+    const botY = wall.gapY + wall.gapH;
+    const botH = H - botY;
+
+    // Fill with stone pattern (tiled)
+    if(stoneCanvas && topH>0){
+      const pat = ctx.createPattern(stoneCanvas,'repeat');
+      ctx.save();
+      ctx.translate(wall.x, 0);
+      ctx.fillStyle=pat;
+      ctx.fillRect(0, 0, wall.w, topH);
+      ctx.restore();
+    }
+    if(stoneCanvas && botH>0){
+      const pat=ctx.createPattern(stoneCanvas,'repeat');
+      ctx.save();
+      ctx.translate(wall.x,botY);
+      ctx.fillStyle=pat;
+      ctx.fillRect(0,0,wall.w,botH);
+      ctx.restore();
+    }
+
+    // Left face highlight (light from sun)
+    ctx.fillStyle='rgba(255,248,220,0.13)';
+    ctx.fillRect(wall.x,0,3,topH);
+    ctx.fillRect(wall.x,botY,3,botH);
+
+    // Gap opening — subtle inner shadow / depth
+    // top edge of gap
+    const gapShadowT=ctx.createLinearGradient(0,wall.gapY,0,wall.gapY+20);
+    gapShadowT.addColorStop(0,'rgba(0,0,0,0.35)');
+    gapShadowT.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gapShadowT;
+    ctx.fillRect(wall.x,wall.gapY,wall.w,20);
+
+    // bottom edge of gap
+    const gapShadowB=ctx.createLinearGradient(0,botY-20,0,botY);
+    gapShadowB.addColorStop(0,'rgba(0,0,0,0)');
+    gapShadowB.addColorStop(1,'rgba(0,0,0,0.35)');
+    ctx.fillStyle=gapShadowB;
+    ctx.fillRect(wall.x,botY-20,wall.w,20);
+
+    // Ivy/moss stripe on wall face (decorative)
+    if(wall.mossy){
+      ctx.fillStyle='rgba(60,100,20,0.18)';
+      for(let my=0;my<topH;my+=14){
+        const mw2=4+Math.sin(my*0.4+wall.x)*3;
+        ctx.fillRect(wall.x+wall.w*0.3,my,mw2,8);
+      }
+    }
+
+    // Outline / border
+    ctx.strokeStyle='rgba(40,30,20,0.4)';
+    ctx.lineWidth=1;
+    ctx.strokeRect(wall.x,0,wall.w,topH);
+    if(botH>0) ctx.strokeRect(wall.x,botY,wall.w,botH);
+  });
+}
+
+// ── Spawn wall ────────────────────────────────────────────────
+function spawnWall(){
+  const minGap = Math.max(H*0.21, H*0.37-elapsed*1.8);
+  const maxGap = H*0.44;
+  const gapH   = Math.max(minGap, Math.random()*(maxGap-minGap)+minGap);
+  const gapY   = Math.random()*(H-gapH-H*0.1)+H*0.05;
+  const wallW  = W*0.058 + Math.random()*W*0.025;
+  walls.push({ x:W+wallW, gapY, gapH, w:wallW, passed:false, mossy:Math.random()>0.5 });
+}
+
+// ── Particles ─────────────────────────────────────────────────
+function spawnParticles(x,y){
+  const colors=['#8b5e20','#c07030','#cc2828','#e8e0d0','#6a7060'];
+  for(let i=0;i<22;i++){
+    const angle=Math.random()*Math.PI*2;
+    const speed=80+Math.random()*220;
+    particles.push({
+      x,y,
+      vx:Math.cos(angle)*speed,
+      vy:Math.sin(angle)*speed-50,
+      life:1, decay:0.7+Math.random()*0.9,
+      r:2+Math.random()*5,
+      color:colors[Math.floor(Math.random()*colors.length)],
+    });
+  }
+}
+function drawParticles(dt){
+  particles.forEach(p=>{
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=400*dt;
+    p.life-=p.decay*dt;
+    if(p.life<=0) return;
+    ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  particles=particles.filter(p=>p.life>0);
+}
+
+// ── HUD ───────────────────────────────────────────────────────
+function updateHUD(){
+  hudScore.textContent=Math.floor(score);
+  hudBest.textContent=Math.floor(bestScore);
+}
+
+// ── Collision ─────────────────────────────────────────────────
+function checkCollision(){
+  const aw=ARROW.w*0.68, ah=ARROW.h*0.65;
+  if(ARROW.y-ah/2<0 || ARROW.y+ah/2>H) return true;
+  for(const w of walls){
+    if(ARROW.x+aw/2<w.x || ARROW.x-aw/2>w.x+w.w) continue;
+    if(ARROW.y-ah/2<w.gapY || ARROW.y+ah/2>w.gapY+w.gapH) return true;
+  }
+  return false;
+}
+
+// ── Game loop ─────────────────────────────────────────────────
+let lastTime=0;
+function loop(ts){
+  const dt=Math.min((ts-lastTime)/1000,0.05);
+  lastTime=ts;
+  if(state!=='playing') return;
+
+  elapsed  +=dt;
+  gameSpeed =1+elapsed*0.017;
+  score    +=dt*12*gameSpeed;
+
+  const accel=1080;
+  if(input.up)   ARROW.vy-=accel*dt;
+  if(input.down) ARROW.vy+=accel*dt;
+  ARROW.vy*=Math.pow(0.83,dt*60);
+  const maxVY=H*0.88;
+  ARROW.vy=Math.max(-maxVY,Math.min(maxVY,ARROW.vy));
+  ARROW.y+=ARROW.vy*dt;
+
+  const wallInterval=Math.max(0.85,2.2-elapsed*0.011);
+  wallTimer+=dt;
+  if(wallTimer>=wallInterval){ wallTimer=0; spawnWall(); }
+
+  const ws=BASE_SPEED*gameSpeed;
+  walls.forEach(w=>{
+    w.x-=ws*dt;
+    if(!w.passed && w.x+w.w<ARROW.x){ w.passed=true; score+=15; sfxPass(); }
+  });
+  walls=walls.filter(w=>w.x+w.w>-10);
+
+  if(checkCollision()){
+    spawnParticles(ARROW.x,ARROW.y);
+    sfxDie();
+    endGame();
+    return;
+  }
+
+  drawBackground(dt);
+  drawWalls();
+  drawParticles(dt);
+
+  const tilt=Math.atan2(ARROW.vy,ws)*0.55;
+  drawArrow(ARROW.x,ARROW.y,ARROW.w,ARROW.h,tilt);
+
+  updateHUD();
+  raf=requestAnimationFrame(loop);
+}
+
+// ── Title ──────────────────────────────────────────────────────
+function drawTitle(){
+  ctx.clearRect(0,0,W,H);
+  drawBackground(0);
+  drawArrow(W*0.5,H*0.5,ARROW.w,ARROW.h,0);
+}
+
+// ── Start / End ───────────────────────────────────────────────
+function startGame(){
+  ARROW.x=W*0.22; ARROW.y=H*0.5; ARROW.vy=0;
+  walls=[]; particles=[]; wallTimer=0;
+  score=0; elapsed=0; gameSpeed=1; bgScrollX=0;
+  initParallax();
+  state='playing';
+  titleScreen.classList.add('hidden');
+  gameOverScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  sfxStart();
+  lastTime=performance.now();
+  raf=requestAnimationFrame(loop);
+}
+function endGame(){
+  state='dead';
+  cancelAnimationFrame(raf);
+  if(score>bestScore){ bestScore=Math.floor(score); localStorage.setItem('arrowRunnerBest',bestScore); }
+  goScore.textContent=Math.floor(score);
+  goBest.textContent=Math.floor(bestScore);
+  hud.classList.add('hidden');
+  function finalF(ts){
+    drawBackground(0);
+    drawWalls();
+    drawParticles(0.016);
+    if(particles.length>0) requestAnimationFrame(finalF);
+    else gameOverScreen.classList.remove('hidden');
+  }
+  requestAnimationFrame(finalF);
+}
+
+// ── Input ──────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp'  ||e.key==='w'||e.key==='W') input.up=true;
+  if(e.key==='ArrowDown'||e.key==='s'||e.key==='S') input.down=true;
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==='ArrowUp'  ||e.key==='w'||e.key==='W') input.up=false;
+  if(e.key==='ArrowDown'||e.key==='s'||e.key==='S') input.down=false;
+});
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>{
+    const r=canvas.getBoundingClientRect();
+    const ty=(t.clientY-r.top)*(H/r.height);
+    if(ty<H/2) input.up=true; else input.down=true;
+  });
+},{passive:false});
+canvas.addEventListener('touchend',e=>{
+  e.preventDefault();
+  input.up=input.down=false;
+  const r=canvas.getBoundingClientRect();
+  Array.from(e.touches).forEach(t=>{
+    const ty=(t.clientY-r.top)*(H/r.height);
+    if(ty<H/2) input.up=true; else input.down=true;
+  });
+},{passive:false});
+canvas.addEventListener('touchcancel',()=>{ input.up=input.down=false; });
+
+playBtn.addEventListener('click',startGame);
+restartBtn.addEventListener('click',startGame);
+
+// ── Boot ───────────────────────────────────────────────────────
+resize();
+hudBest.textContent=bestScore;
+</script>
+</body>
+</html>
